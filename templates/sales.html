@@ -1,0 +1,261 @@
+{% extends "base.html" %}
+{% block title %}Sales - Warehouse Management{% endblock %}
+{% block nav_sales %}active{% endblock %}
+
+{% block content %}
+<div class="card">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <h2 class="card-title mb-0">Sales</h2>
+        <button class="btn btn-primary" onclick="openAddModal()">+ Add Sale</button>
+    </div>
+
+    <div class="table-container mt-3">
+        <table class="table table-striped table-hover">
+            <thead class="table-light">
+                <tr>
+                    <th>ID</th>
+                    <th>Product</th>
+                    <th>Customer</th>
+                    <th>Employee</th>
+                    <th>Date</th>
+                    <th>Quantity</th>
+                    <th>Total Amount</th>
+                    <th style="width: 140px;">Actions</th>
+                </tr>
+            </thead>
+            <tbody id="salesBody">
+                <tr>
+                    <td colspan="8" class="text-center p-3 text-muted">Loading sales...</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- BACKDROP -->
+<div id="modalBackdrop" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.5); z-index:1040;"></div>
+
+<!-- ADD SALE MODAL -->
+<div id="addSaleModal" style="display:none; position:fixed; inset:0; z-index:1050; align-items:center; justify-content:center;">
+    <div class="bg-white rounded shadow p-4" style="width: 100%; max-width: 500px;">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <h4 class="mb-0">Add Sale</h4>
+            <button class="btn-close" onclick="closeAddModal()"></button>
+        </div>
+        <form id="addSaleForm" onsubmit="submitAddSale(event)">
+            <div class="mb-2">
+                <label class="form-label">Product</label>
+                <select class="form-control" id="addProduct" required></select>
+            </div>
+            <div class="mb-2">
+                <label class="form-label">Customer</label>
+                <select class="form-control" id="addCustomer" required></select>
+            </div>
+            <div class="mb-2">
+                <label class="form-label">Employee</label>
+                <select class="form-control" id="addEmployee" required></select>
+            </div>
+            <div class="mb-2">
+                <label class="form-label">Quantity</label>
+                <input type="number" class="form-control" id="addQty" min="1" required oninput="updateTotalAmount()">
+            </div>
+            <div class="mb-2">
+                <label class="form-label">Sale Date</label>
+                <input type="date" class="form-control" id="addDate" required>
+            </div>
+            <div class="mb-2">
+                <label class="form-label">Total Amount</label>
+                <input type="text" class="form-control" id="addTotal" readonly style="background:#f3f4f6; font-weight:600;">
+            </div>
+            <div class="d-flex justify-content-end gap-2 mt-3">
+                <button type="button" class="btn btn-secondary" onclick="closeAddModal()">Cancel</button>
+                <button type="submit" class="btn btn-success">Save</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- EDIT SALE MODAL -->
+<div id="editSaleModal" style="display:none; position:fixed; inset:0; z-index:1050; align-items:center; justify-content:center;">
+    <div class="bg-white rounded shadow p-4" style="width:100%; max-width:500px;">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <h4 class="mb-0">Edit Sale</h4>
+            <button class="btn-close" onclick="closeEditModal()"></button>
+        </div>
+        <form id="editSaleForm" onsubmit="submitEditSale(event)">
+            <input type="hidden" id="editId">
+            <div class="mb-2">
+                <label class="form-label">Product</label>
+                <select class="form-control" id="editProduct" required></select>
+            </div>
+            <div class="mb-2">
+                <label class="form-label">Customer</label>
+                <select class="form-control" id="editCustomer" required></select>
+            </div>
+            <div class="mb-2">
+                <label class="form-label">Employee</label>
+                <select class="form-control" id="editEmployee" required></select>
+            </div>
+            <div class="mb-2">
+                <label class="form-label">Quantity</label>
+                <input type="number" class="form-control" id="editQty" min="1" required oninput="updateEditTotal()">
+            </div>
+            <div class="mb-2">
+                <label class="form-label">Sale Date</label>
+                <input type="date" class="form-control" id="editDate" required>
+            </div>
+            <div class="mb-2">
+                <label class="form-label">Total Amount</label>
+                <input type="text" class="form-control" id="editTotal" readonly style="background:#f3f4f6; font-weight:600;">
+            </div>
+            <div class="d-flex justify-content-end gap-2 mt-3">
+                <button type="button" class="btn btn-secondary" onclick="closeEditModal()">Cancel</button>
+                <button type="submit" class="btn btn-primary">Update</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+let sales = [], products = [], customers = [], employees = [];
+
+// ===== BACKDROP =====
+function showBackdrop(){ document.getElementById('modalBackdrop').style.display='block'; }
+function hideBackdrop(){ document.getElementById('modalBackdrop').style.display='none'; }
+
+// ===== OPEN/CLOSE MODALS =====
+function openAddModal(){
+    document.getElementById('addSaleForm').reset();
+    const today = new Date().toISOString().split('T')[0];
+    document.getElementById('addDate').value = today;
+    document.getElementById('addTotal').value = '';
+    document.getElementById('addSaleModal').style.display='flex';
+    showBackdrop();
+}
+function closeAddModal(){ document.getElementById('addSaleModal').style.display='none'; hideBackdrop(); }
+function openEditModal(){ document.getElementById('editSaleModal').style.display='flex'; showBackdrop(); }
+function closeEditModal(){ document.getElementById('editSaleModal').style.display='none'; hideBackdrop(); }
+
+// ===== LOAD DATA =====
+async function loadSales() {
+    try {
+        sales = await (await fetch('/api/sales')).json();
+        products = await (await fetch('/api/products')).json();
+        customers = await (await fetch('/api/customers')).json();
+        employees = await (await fetch('/api/employees')).json();
+
+        renderSalesTable();
+        populateSelects('add');
+        populateSelects('edit');
+    } catch(err){ console.error(err); }
+}
+
+function renderSalesTable(){
+    const tbody = document.getElementById('salesBody');
+    if(!sales.length){
+        tbody.innerHTML=`<tr><td colspan="8" class="text-center text-muted">No sales found</td></tr>`;
+        return;
+    }
+    tbody.innerHTML = sales.map(s => `
+        <tr>
+            <td>#${s.SaleID}</td>
+            <td>${s.ProductName}</td>
+            <td>${s.CustomerName}</td>
+            <td>${s.EmployeeName || 'N/A'}</td>
+            <td>${s.SaleDate}</td>
+            <td>${s.QtySold}</td>
+            <td>₱${parseFloat(s.TotalAmount).toLocaleString('en-PH',{minimumFractionDigits:2})}</td>
+            <td>
+                <button class="btn btn-sm btn-warning me-1" onclick="startEditSale(${s.SaleID})">Edit</button>
+                <button class="btn btn-sm btn-danger" onclick="deleteSale(${s.SaleID})">Delete</button>
+            </td>
+        </tr>
+    `).join('');
+}
+
+function populateSelects(prefix){
+    const prodSelect = document.getElementById(prefix+'Product');
+    const custSelect = document.getElementById(prefix+'Customer');
+    const empSelect = document.getElementById(prefix+'Employee');
+    if(prodSelect) prodSelect.innerHTML = products.map(p=>`<option value="${p.ProductID}" data-price="${p.UnitPrice}">${p.ProductName}</option>`).join('');
+    if(custSelect) custSelect.innerHTML = customers.map(c=>`<option value="${c.CustomerID}">${c.CustomerName}</option>`).join('');
+    if(empSelect) empSelect.innerHTML = employees.map(e=>`<option value="${e.EmployeeID}">${e.FullName}</option>`).join('');
+}
+
+// ===== ADD/EDIT TOTAL =====
+function updateTotalAmount(){
+    const prod = document.getElementById('addProduct');
+    const qty = parseInt(document.getElementById('addQty').value)||0;
+    const price = parseFloat(prod.options[prod.selectedIndex]?.dataset.price)||0;
+    document.getElementById('addTotal').value = (price*qty).toFixed(2);
+}
+function updateEditTotal(){
+    const prod = document.getElementById('editProduct');
+    const qty = parseInt(document.getElementById('editQty').value)||0;
+    const price = parseFloat(prod.options[prod.selectedIndex]?.dataset.price)||0;
+    document.getElementById('editTotal').value = (price*qty).toFixed(2);
+}
+
+// ===== ADD SALE =====
+async function submitAddSale(e){
+    e.preventDefault();
+    const data = {
+        product_id: parseInt(document.getElementById('addProduct').value),
+        customer_id: parseInt(document.getElementById('addCustomer').value),
+        employee_id: parseInt(document.getElementById('addEmployee').value),
+        qty_sold: parseInt(document.getElementById('addQty').value),
+        total_amount: parseFloat(document.getElementById('addTotal').value),
+        sale_date: document.getElementById('addDate').value
+    };
+    const res = await fetch('/api/sales',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+    const result = await res.json();
+    if(result.success){ closeAddModal(); loadSales(); alert('Sale added successfully'); }
+    else alert('Failed to add sale');
+}
+
+// ===== EDIT SALE =====
+function startEditSale(id){
+    const s = sales.find(x=>x.SaleID===id);
+    if(!s) return;
+    document.getElementById('editId').value = s.SaleID;
+    document.getElementById('editProduct').value = s.ProductID;
+    document.getElementById('editCustomer').value = s.CustomerID;
+    document.getElementById('editEmployee').value = s.EmployeeID;
+    document.getElementById('editQty').value = s.QtySold;
+    document.getElementById('editDate').value = s.SaleDate;
+    document.getElementById('editTotal').value = s.TotalAmount;
+    openEditModal();
+}
+
+async function submitEditSale(e){
+    e.preventDefault();
+    const id = parseInt(document.getElementById('editId').value);
+    const data = {
+        product_id: parseInt(document.getElementById('editProduct').value),
+        customer_id: parseInt(document.getElementById('editCustomer').value),
+        employee_id: parseInt(document.getElementById('editEmployee').value),
+        qty_sold: parseInt(document.getElementById('editQty').value),
+        total_amount: parseFloat(document.getElementById('editTotal').value),
+        sale_date: document.getElementById('editDate').value
+    };
+    const res = await fetch(`/api/sales/${id}`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+    const result = await res.json();
+    if(result.success){ closeEditModal(); loadSales(); alert('Sale updated successfully'); }
+    else alert('Failed to update sale');
+}
+
+// ===== DELETE SALE =====
+async function deleteSale(id){
+    if(!confirm('Are you sure you want to delete this sale?')) return;
+    const res = await fetch(`/api/sales/${id}`,{method:'DELETE'});
+    const result = await res.json();
+    if(result.success) loadSales();
+    else alert('Failed to delete sale');
+}
+
+document.addEventListener('DOMContentLoaded',()=>{ loadSales(); });
+</script>
+{% endblock %}

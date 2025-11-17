@@ -1,0 +1,193 @@
+{% extends "base.html" %}
+{% block title %}Couriers - Warehouse Management{% endblock %}
+{% block nav_couriers %}active{% endblock %}
+
+{% block content %}
+<div class="card">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <h2 class="card-title mb-0">Couriers</h2>
+        <button class="btn btn-primary" onclick="openAddModal()">
+            + Add Courier
+        </button>
+    </div>
+
+    <div class="table-container mt-3">
+        <table class="table table-striped table-hover">
+            <thead class="table-light">
+                <tr>
+                    <th>ID</th>
+                    <th>Courier Name</th>
+                    <th>Phone</th>
+                    <th style="width: 140px;">Actions</th>
+                </tr>
+            </thead>
+            <tbody id="couriersBody">
+                <tr>
+                    <td colspan="4" class="text-center p-3 text-muted">
+                        Loading couriers...
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div id="modalBackdrop" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.5); z-index:1040;"></div>
+
+<!-- ADD COURIER MODAL -->
+<div id="addCourierModal" style="display:none; position:fixed; inset:0; z-index:1050; align-items:center; justify-content:center;">
+    <div class="bg-white rounded shadow p-4" style="width:100%; max-width:500px;">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <h4 class="mb-0">Add Courier</h4>
+            <button class="btn-close" onclick="closeAddModal()"></button>
+        </div>
+        <form id="addCourierForm" onsubmit="submitAddCourier(event)">
+            <div class="mb-2">
+                <label class="form-label">Courier Name</label>
+                <input type="text" class="form-control" id="addCourierName" required>
+            </div>
+            <div class="mb-2">
+                <label class="form-label">Phone</label>
+                <input type="text" class="form-control" id="addCourierPhone" required>
+            </div>
+            <div class="d-flex justify-content-end gap-2 mt-3">
+                <button type="button" class="btn btn-secondary" onclick="closeAddModal()">Cancel</button>
+                <button type="submit" class="btn btn-success">Save</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- EDIT COURIER MODAL -->
+<div id="editCourierModal" style="display:none; position:fixed; inset:0; z-index:1050; align-items:center; justify-content:center;">
+    <div class="bg-white rounded shadow p-4" style="width:100%; max-width:500px;">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <h4 class="mb-0">Edit Courier</h4>
+            <button class="btn-close" onclick="closeEditModal()"></button>
+        </div>
+        <form id="editCourierForm" onsubmit="submitEditCourier(event)">
+            <input type="hidden" id="editId">
+            <div class="mb-2">
+                <label class="form-label">Courier Name</label>
+                <input type="text" class="form-control" id="editCourierName" required>
+            </div>
+            <div class="mb-2">
+                <label class="form-label">Phone</label>
+                <input type="text" class="form-control" id="editCourierPhone" required>
+            </div>
+            <div class="d-flex justify-content-end gap-2 mt-3">
+                <button type="button" class="btn btn-secondary" onclick="closeEditModal()">Cancel</button>
+                <button type="submit" class="btn btn-primary">Update</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+    let couriers = [];
+
+    function showBackdrop() { document.getElementById('modalBackdrop').style.display='block'; }
+    function hideBackdrop() { document.getElementById('modalBackdrop').style.display='none'; }
+
+    function openAddModal() { 
+        document.getElementById('addCourierForm').reset();
+        document.getElementById('addCourierModal').style.display='flex';
+        showBackdrop();
+    }
+    function closeAddModal() { document.getElementById('addCourierModal').style.display='none'; hideBackdrop(); }
+
+    function openEditModal() { document.getElementById('editCourierModal').style.display='flex'; showBackdrop(); }
+    function closeEditModal() { document.getElementById('editCourierModal').style.display='none'; hideBackdrop(); }
+
+    async function loadCouriers(){
+        try {
+            const res = await fetch('/api/couriers');
+            couriers = await res.json();
+            renderTable();
+        } catch(err){
+            console.error(err);
+            document.getElementById('couriersBody').innerHTML = `<tr><td colspan="4" class="text-center text-danger">Error loading couriers</td></tr>`;
+        }
+    }
+
+    function renderTable(){
+        const tbody = document.getElementById('couriersBody');
+        if(!couriers || couriers.length===0){
+            tbody.innerHTML = '<tr><td colspan="4" class="text-center text-muted">No couriers found</td></tr>';
+            return;
+        }
+        tbody.innerHTML = couriers.map(c => `
+            <tr>
+                <td>#${c.CourierID}</td>
+                <td>${c.CourierName}</td>
+                <td>${c.CourierPhone}</td>
+                <td>
+                    <button class="btn btn-sm btn-warning me-1" onclick="startEditCourier(${c.CourierID})">Edit</button>
+                    <button class="btn btn-sm btn-danger" onclick="deleteCourier(${c.CourierID})">Delete</button>
+                </td>
+            </tr>
+        `).join('');
+    }
+
+    async function submitAddCourier(e){
+        e.preventDefault();
+        const data = {
+            name: document.getElementById('addCourierName').value,
+            phone: document.getElementById('addCourierPhone').value
+        };
+        try{
+            const res = await fetch('/api/couriers', {
+                method:'POST',
+                headers:{'Content-Type':'application/json'},
+                body:JSON.stringify(data)
+            });
+            const result = await res.json();
+            if(result.success){ closeAddModal(); await loadCouriers(); alert('Courier added!'); }
+            else alert('Failed to add courier');
+        }catch(err){ console.error(err); alert('Error adding courier'); }
+    }
+
+    function startEditCourier(id){
+        const c = couriers.find(c => c.CourierID===id);
+        if(!c) return;
+        document.getElementById('editId').value = c.CourierID;
+        document.getElementById('editCourierName').value = c.CourierName;
+        document.getElementById('editCourierPhone').value = c.CourierPhone;
+        openEditModal();
+    }
+
+    async function submitEditCourier(e){
+        e.preventDefault();
+        const id = parseInt(document.getElementById('editId').value);
+        const data = {
+            name: document.getElementById('editCourierName').value,
+            phone: document.getElementById('editCourierPhone').value
+        };
+        try{
+            const res = await fetch(`/api/couriers/${id}`, {
+                method:'PUT',
+                headers:{'Content-Type':'application/json'},
+                body:JSON.stringify(data)
+            });
+            const result = await res.json();
+            if(result.success){ closeEditModal(); await loadCouriers(); alert('Courier updated!'); }
+            else alert('Failed to update courier');
+        }catch(err){ console.error(err); alert('Error updating courier'); }
+    }
+
+    async function deleteCourier(id){
+        if(!confirm('Are you sure you want to delete this courier?')) return;
+        try{
+            const res = await fetch(`/api/couriers/${id}`, {method:'DELETE'});
+            const result = await res.json();
+            if(result.success){ await loadCouriers(); alert('Courier deleted!'); }
+            else alert('Failed to delete courier');
+        }catch(err){ console.error(err); alert('Error deleting courier'); }
+    }
+
+    document.addEventListener('DOMContentLoaded',()=>{ loadCouriers(); });
+</script>
+{% endblock %}

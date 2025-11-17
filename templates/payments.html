@@ -1,0 +1,235 @@
+{% extends "base.html" %}
+{% block title %}Payments - Warehouse Management{% endblock %}
+{% block nav_payments %}active{% endblock %}
+
+{% block content %}
+<div class="card">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <h2 class="card-title mb-0">Payments</h2>
+        <button class="btn btn-primary" onclick="openAddModal()">+ Add Payment</button>
+    </div>
+
+    <div class="table-container mt-3">
+        <table class="table table-striped table-hover">
+            <thead class="table-light">
+                <tr>
+                    <th>ID</th>
+                    <th>Sale ID</th>
+                    <th>Customer</th>
+                    <th>Payment Date</th>
+                    <th>Amount</th>
+                    <th>Method</th>
+                    <th style="width: 140px;">Actions</th>
+                </tr>
+            </thead>
+            <tbody id="paymentsBody">
+                <tr>
+                    <td colspan="7" class="text-center p-3 text-muted">
+                        Loading payments...
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- BACKDROP for modals -->
+<div id="modalBackdrop" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.5); z-index:1040;"></div>
+
+<!-- ADD PAYMENT MODAL -->
+<div id="addPaymentModal" style="display:none; position:fixed; inset:0; z-index:1050; align-items:center; justify-content:center;">
+    <div class="bg-white rounded shadow p-4" style="width: 100%; max-width: 500px;">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <h4 class="mb-0">Add Payment</h4>
+            <button class="btn-close" onclick="closeAddModal()"></button>
+        </div>
+        <form id="addPaymentForm" onsubmit="submitAddPayment(event)">
+            <div class="mb-2">
+                <label class="form-label">Sale ID</label>
+                <input type="number" class="form-control" id="addSaleId" required>
+            </div>
+            <div class="mb-2">
+                <label class="form-label">Payment Date</label>
+                <input type="date" class="form-control" id="addPaymentDate" required>
+            </div>
+            <div class="mb-2">
+                <label class="form-label">Amount</label>
+                <input type="number" min="0" step="0.01" class="form-control" id="addAmount" required>
+            </div>
+            <div class="mb-2">
+                <label class="form-label">Payment Method</label>
+                <input type="text" class="form-control" id="addMethod" placeholder="Cash, Card, etc." required>
+            </div>
+            <div class="d-flex justify-content-end gap-2 mt-3">
+                <button type="button" class="btn btn-secondary" onclick="closeAddModal()">Cancel</button>
+                <button type="submit" class="btn btn-success">Save</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- EDIT PAYMENT MODAL -->
+<div id="editPaymentModal" style="display:none; position:fixed; inset:0; z-index:1050; align-items:center; justify-content:center;">
+    <div class="bg-white rounded shadow p-4" style="width: 100%; max-width: 500px;">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <h4 class="mb-0">Edit Payment</h4>
+            <button class="btn-close" onclick="closeEditModal()"></button>
+        </div>
+        <form id="editPaymentForm" onsubmit="submitEditPayment(event)">
+            <input type="hidden" id="editId">
+            <div class="mb-2">
+                <label class="form-label">Sale ID</label>
+                <input type="number" class="form-control" id="editSaleId" required>
+            </div>
+            <div class="mb-2">
+                <label class="form-label">Payment Date</label>
+                <input type="date" class="form-control" id="editPaymentDate" required>
+            </div>
+            <div class="mb-2">
+                <label class="form-label">Amount</label>
+                <input type="number" min="0" step="0.01" class="form-control" id="editAmount" required>
+            </div>
+            <div class="mb-2">
+                <label class="form-label">Payment Method</label>
+                <input type="text" class="form-control" id="editMethod" required>
+            </div>
+            <div class="d-flex justify-content-end gap-2 mt-3">
+                <button type="button" class="btn btn-secondary" onclick="closeEditModal()">Cancel</button>
+                <button type="submit" class="btn btn-primary">Update</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+let payments = [];
+
+// ===== MODAL HELPERS =====
+function showBackdrop() { document.getElementById('modalBackdrop').style.display = 'block'; }
+function hideBackdrop() { document.getElementById('modalBackdrop').style.display = 'none'; }
+
+function openAddModal() { 
+    document.getElementById('addPaymentForm').reset(); 
+    document.getElementById('addPaymentModal').style.display = 'flex'; 
+    showBackdrop(); 
+}
+function closeAddModal() { 
+    document.getElementById('addPaymentModal').style.display = 'none'; 
+    hideBackdrop(); 
+}
+function openEditModal() { 
+    document.getElementById('editPaymentModal').style.display = 'flex'; 
+    showBackdrop(); 
+}
+function closeEditModal() { 
+    document.getElementById('editPaymentModal').style.display = 'none'; 
+    hideBackdrop(); 
+}
+
+// ===== LOAD PAYMENTS =====
+async function loadPayments() {
+    try {
+        const res = await fetch('/api/payments');
+        payments = await res.json();
+        renderPaymentsTable();
+    } catch(err) {
+        console.error(err);
+        document.getElementById('paymentsBody').innerHTML = `
+            <tr><td colspan="7" class="text-center text-danger">Error loading payments</td></tr>
+        `;
+    }
+}
+
+function renderPaymentsTable() {
+    const tbody = document.getElementById('paymentsBody');
+    if (!payments || payments.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="7" class="text-center text-muted">No payments found</td></tr>`;
+        return;
+    }
+    tbody.innerHTML = payments.map(p => `
+        <tr>
+            <td>#${p.PaymentID}</td>
+            <td>${p.SaleID}</td>
+            <td>${p.CustomerName}</td>
+            <td>${p.PaymentDate}</td>
+            <td>₱${parseFloat(p.Amount).toLocaleString('en-PH', {minimumFractionDigits: 2})}</td>
+            <td>${p.PaymentMethod}</td>
+            <td>
+                <button class="btn btn-sm btn-warning me-1" onclick="startEditPayment(${p.PaymentID})">Edit</button>
+                <button class="btn btn-sm btn-danger" onclick="deletePayment(${p.PaymentID})">Delete</button>
+            </td>
+        </tr>
+    `).join('');
+}
+
+// ===== ADD PAYMENT =====
+async function submitAddPayment(e) {
+    e.preventDefault();
+    const data = {
+        sale_id: parseInt(document.getElementById('addSaleId').value),
+        payment_date: document.getElementById('addPaymentDate').value,
+        amount: parseFloat(document.getElementById('addAmount').value),
+        method: document.getElementById('addMethod').value
+    };
+    try {
+        const res = await fetch('/api/payments', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify(data)
+        });
+        const result = await res.json();
+        if(result.success) { closeAddModal(); await loadPayments(); alert('Payment added successfully'); }
+        else alert('Failed to add payment');
+    } catch(err) { console.error(err); alert('Error adding payment'); }
+}
+
+// ===== EDIT PAYMENT =====
+function startEditPayment(id) {
+    const p = payments.find(pay => pay.PaymentID === id);
+    if(!p) return;
+    document.getElementById('editId').value = p.PaymentID;
+    document.getElementById('editSaleId').value = p.SaleID;
+    document.getElementById('editPaymentDate').value = p.PaymentDate;
+    document.getElementById('editAmount').value = p.Amount;
+    document.getElementById('editMethod').value = p.PaymentMethod;
+    openEditModal();
+}
+
+async function submitEditPayment(e) {
+    e.preventDefault();
+    const id = parseInt(document.getElementById('editId').value);
+    const data = {
+        sale_id: parseInt(document.getElementById('editSaleId').value),
+        payment_date: document.getElementById('editPaymentDate').value,
+        amount: parseFloat(document.getElementById('editAmount').value),
+        method: document.getElementById('editMethod').value
+    };
+    try {
+        const res = await fetch(`/api/payments/${id}`, {
+            method: 'PUT',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify(data)
+        });
+        const result = await res.json();
+        if(result.success) { closeEditModal(); await loadPayments(); alert('Payment updated successfully'); }
+        else alert('Failed to update payment');
+    } catch(err) { console.error(err); alert('Error updating payment'); }
+}
+
+// ===== DELETE PAYMENT =====
+async function deletePayment(id) {
+    if(!confirm('Are you sure you want to delete this payment?')) return;
+    try {
+        const res = await fetch(`/api/payments/${id}`, { method: 'DELETE' });
+        const result = await res.json();
+        if(result.success) { await loadPayments(); alert('Payment deleted successfully'); }
+        else alert('Failed to delete payment');
+    } catch(err) { console.error(err); alert('Error deleting payment'); }
+}
+
+document.addEventListener('DOMContentLoaded', loadPayments);
+</script>
+{% endblock %}

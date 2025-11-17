@@ -1,0 +1,201 @@
+{% extends "base.html" %}
+{% block title %}Inventory - Warehouse Management{% endblock %}
+{% block nav_inventory %}active{% endblock %}
+
+{% block content %}
+<div class="card">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <h2 class="card-title mb-0">Inventory</h2>
+        <button class="btn btn-primary" onclick="openAddModal()">+ Add Inventory</button>
+    </div>
+
+    <div class="table-container mt-3">
+        <table class="table table-striped table-hover">
+            <thead class="table-light">
+                <tr>
+                    <th>ID</th>
+                    <th>Product</th>
+                    <th>Category</th>
+                    <th>Quantity</th>
+                    <th>Warehouse</th>
+                    <th>Last Updated</th>
+                    <th>Reorder Level</th>
+                    <th>Unit Price</th>
+                    <th style="width:140px;">Actions</th>
+                </tr>
+            </thead>
+            <tbody id="inventoryBody">
+                <tr>
+                    <td colspan="9" class="text-center p-3 text-muted">Loading inventory...</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div id="modalBackdrop" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.5); z-index:1040;"></div>
+
+<!-- ADD MODAL -->
+<div id="addInventoryModal" style="display:none; position:fixed; inset:0; z-index:1050; align-items:center; justify-content:center;">
+    <div class="bg-white rounded shadow p-4" style="width:100%; max-width:500px;">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <h4 class="mb-0">Add Inventory</h4>
+            <button class="btn-close" onclick="closeAddModal()"></button>
+        </div>
+        <form id="addInventoryForm" onsubmit="submitAddInventory(event)">
+            <div class="mb-2">
+                <label class="form-label">Product</label>
+                <select class="form-control" id="addInventoryProduct" required></select>
+            </div>
+            <div class="mb-2">
+                <label class="form-label">Quantity</label>
+                <input type="number" class="form-control" id="addInventoryQuantity" min="0" required>
+            </div>
+            <div class="mb-2">
+                <label class="form-label">Warehouse Location</label>
+                <input type="text" class="form-control" id="addInventoryWarehouse" required>
+            </div>
+            <div class="d-flex justify-content-end gap-2 mt-3">
+                <button type="button" class="btn btn-secondary" onclick="closeAddModal()">Cancel</button>
+                <button type="submit" class="btn btn-success">Save</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- EDIT MODAL -->
+<div id="editInventoryModal" style="display:none; position:fixed; inset:0; z-index:1050; align-items:center; justify-content:center;">
+    <div class="bg-white rounded shadow p-4" style="width:100%; max-width:500px;">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <h4 class="mb-0">Edit Inventory</h4>
+            <button class="btn-close" onclick="closeEditModal()"></button>
+        </div>
+        <form id="editInventoryForm" onsubmit="submitEditInventory(event)">
+            <input type="hidden" id="editInventoryId">
+            <div class="mb-2">
+                <label class="form-label">Product</label>
+                <select class="form-control" id="editInventoryProduct" required></select>
+            </div>
+            <div class="mb-2">
+                <label class="form-label">Quantity</label>
+                <input type="number" class="form-control" id="editInventoryQuantity" min="0" required>
+            </div>
+            <div class="mb-2">
+                <label class="form-label">Warehouse Location</label>
+                <input type="text" class="form-control" id="editInventoryWarehouse" required>
+            </div>
+            <div class="d-flex justify-content-end gap-2 mt-3">
+                <button type="button" class="btn btn-secondary" onclick="closeEditModal()">Cancel</button>
+                <button type="submit" class="btn btn-primary">Update</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let inventory = [];
+let products = [];
+
+function showBackdrop() { document.getElementById('modalBackdrop').style.display='block'; }
+function hideBackdrop() { document.getElementById('modalBackdrop').style.display='none'; }
+
+function openAddModal(){ document.getElementById('addInventoryForm').reset(); document.getElementById('addInventoryModal').style.display='flex'; showBackdrop(); }
+function closeAddModal(){ document.getElementById('addInventoryModal').style.display='none'; hideBackdrop(); }
+function openEditModal(){ document.getElementById('editInventoryModal').style.display='flex'; showBackdrop(); }
+function closeEditModal(){ document.getElementById('editInventoryModal').style.display='none'; hideBackdrop(); }
+
+async function loadData(){
+    try{
+        const [resInv, resProd] = await Promise.all([fetch('/api/inventory'), fetch('/api/products')]);
+        inventory = await resInv.json();
+        products = await resProd.json();
+        populateProductSelects();
+        renderTable();
+    }catch(err){ console.error(err); }
+}
+
+function populateProductSelects(){
+    const options = products.map(p => `<option value="${p.ProductID}">${p.ProductName}</option>`).join('');
+    document.getElementById('addInventoryProduct').innerHTML = options;
+    document.getElementById('editInventoryProduct').innerHTML = options;
+}
+
+function renderTable(){
+    const tbody = document.getElementById('inventoryBody');
+    if(!inventory || inventory.length===0){
+        tbody.innerHTML='<tr><td colspan="9" class="text-center text-muted">No inventory found</td></tr>';
+        return;
+    }
+    tbody.innerHTML = inventory.map(i => `
+        <tr>
+            <td>#${i.InventoryID}</td>
+            <td>${i.ProductName}</td>
+            <td>${i.Category}</td>
+            <td>${i.QuantityInStock}</td>
+            <td>${i.WarehouseLocation}</td>
+            <td>${i.LastUpdated}</td>
+            <td>${i.ReorderLevel}</td>
+            <td>${i.UnitPrice}</td>
+            <td>
+                <button class="btn btn-sm btn-warning me-1" onclick="startEditInventory(${i.InventoryID})">Edit</button>
+                <button class="btn btn-sm btn-danger" onclick="deleteInventory(${i.InventoryID})">Delete</button>
+            </td>
+        </tr>
+    `).join('');
+}
+
+async function submitAddInventory(e){
+    e.preventDefault();
+    const data = {
+        product_id: parseInt(document.getElementById('addInventoryProduct').value),
+        quantity: parseInt(document.getElementById('addInventoryQuantity').value),
+        location: document.getElementById('addInventoryWarehouse').value
+    };
+    try{
+        const res = await fetch('/api/inventory', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(data)});
+        const result = await res.json();
+        if(result.success){ closeAddModal(); await loadData(); alert('Inventory added!'); }
+        else alert('Failed to add inventory');
+    }catch(err){ console.error(err); alert('Error adding inventory'); }
+}
+
+function startEditInventory(id){
+    const i = inventory.find(x=>x.InventoryID===id);
+    if(!i) return;
+    document.getElementById('editInventoryId').value=i.InventoryID;
+    document.getElementById('editInventoryProduct').value=i.ProductID;
+    document.getElementById('editInventoryQuantity').value=i.QuantityInStock;
+    document.getElementById('editInventoryWarehouse').value=i.WarehouseLocation;
+    openEditModal();
+}
+
+async function submitEditInventory(e){
+    e.preventDefault();
+    const id = parseInt(document.getElementById('editInventoryId').value);
+    const data = {
+        quantity: parseInt(document.getElementById('editInventoryQuantity').value),
+        location: document.getElementById('editInventoryWarehouse').value
+    };
+    try{
+        const res = await fetch(`/api/inventory/${id}`, {method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify(data)});
+        const result = await res.json();
+        if(result.success){ closeEditModal(); await loadData(); alert('Inventory updated!'); }
+        else alert('Failed to update inventory');
+    }catch(err){ console.error(err); alert('Error updating inventory'); }
+}
+
+async function deleteInventory(id){
+    if(!confirm('Are you sure you want to delete this inventory item?')) return;
+    try{
+        const res = await fetch(`/api/inventory/${id}`, {method:'DELETE'});
+        const result = await res.json();
+        if(result.success){ await loadData(); alert('Inventory deleted!'); }
+        else alert('Failed to delete inventory');
+    }catch(err){ console.error(err); alert('Error deleting inventory'); }
+}
+
+document.addEventListener('DOMContentLoaded',()=>{ loadData(); });
+</script>
+{% endblock %}

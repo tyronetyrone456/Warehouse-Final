@@ -1,0 +1,308 @@
+{% extends "base.html" %}
+{% block title %}Orders - Warehouse Management{% endblock %}
+{% block nav_orders %}active{% endblock %}
+
+{% block content %}
+<div class="card">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <h2 class="card-title mb-0">Orders</h2>
+        <button class="btn btn-primary" onclick="openAddModal()">
+            + Add Order
+        </button>
+    </div>
+
+    <div class="table-container mt-3">
+        <table class="table table-striped table-hover">
+            <thead class="table-light">
+                <tr>
+                    <th>Order ID</th>
+                    <th>Customer</th>
+                    <th>Order Date</th>
+                    <th>Total Amount</th>
+                    <th>Status</th>
+                    <th style="width: 140px;">Actions</th>
+                </tr>
+            </thead>
+            <tbody id="ordersBody">
+                <tr>
+                    <td colspan="6" class="text-center p-3 text-muted">
+                        Loading orders...
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- BACKDROP for modals -->
+<div id="modalBackdrop" style="
+    display:none; position:fixed; inset:0;
+    background:rgba(0,0,0,0.5); z-index:1040;">
+</div>
+
+<!-- ADD ORDER MODAL -->
+<div id="addOrderModal" style="
+    display:none; position:fixed; inset:0;
+    z-index:1050; align-items:center; justify-content:center;">
+    <div class="bg-white rounded shadow p-4" style="width: 100%; max-width: 500px;">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <h4 class="mb-0">Add Order</h4>
+            <button class="btn-close" onclick="closeAddModal()"></button>
+        </div>
+        <form id="addOrderForm" onsubmit="submitAddOrder(event)">
+            <div class="mb-2">
+                <label class="form-label">Customer Name</label>
+                <input type="text" class="form-control" id="addCustomer" required>
+            </div>
+            <div class="mb-2">
+                <label class="form-label">Order Date</label>
+                <input type="date" class="form-control" id="addDate" required>
+            </div>
+            <div class="mb-2">
+                <label class="form-label">Total Amount</label>
+                <input type="number" min="0" step="0.01" class="form-control" id="addAmount" required>
+            </div>
+            <div class="mb-2">
+                <label class="form-label">Status</label>
+                <select class="form-control" id="addStatus" required>
+                    <option value="Pending">Pending</option>
+                    <option value="Processing">Processing</option>
+                    <option value="Completed">Completed</option>
+                    <option value="Cancelled">Cancelled</option>
+                </select>
+            </div>
+            <div class="d-flex justify-content-end gap-2 mt-3">
+                <button type="button" class="btn btn-secondary" onclick="closeAddModal()">Cancel</button>
+                <button type="submit" class="btn btn-success">Save</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- EDIT ORDER MODAL -->
+<div id="editOrderModal" style="
+    display:none; position:fixed; inset:0;
+    z-index:1050; align-items:center; justify-content:center;">
+    <div class="bg-white rounded shadow p-4" style="width: 100%; max-width: 500px;">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <h4 class="mb-0">Edit Order</h4>
+            <button class="btn-close" onclick="closeEditModal()"></button>
+        </div>
+        <form id="editOrderForm" onsubmit="submitEditOrder(event)">
+            <input type="hidden" id="editId">
+            <div class="mb-2">
+                <label class="form-label">Customer Name</label>
+                <input type="text" class="form-control" id="editCustomer" required>
+            </div>
+            <div class="mb-2">
+                <label class="form-label">Order Date</label>
+                <input type="date" class="form-control" id="editDate" required>
+            </div>
+            <div class="mb-2">
+                <label class="form-label">Total Amount</label>
+                <input type="number" min="0" step="0.01" class="form-control" id="editAmount" required>
+            </div>
+            <div class="mb-2">
+                <label class="form-label">Status</label>
+                <select class="form-control" id="editStatus" required>
+                    <option value="Pending">Pending</option>
+                    <option value="Processing">Processing</option>
+                    <option value="Completed">Completed</option>
+                    <option value="Cancelled">Cancelled</option>
+                </select>
+            </div>
+            <div class="d-flex justify-content-end gap-2 mt-3">
+                <button type="button" class="btn btn-secondary" onclick="closeEditModal()">Cancel</button>
+                <button type="submit" class="btn btn-primary">Update</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+    let orders = [];
+
+    // ===== MODAL HELPERS =====
+    function showBackdrop() {
+        document.getElementById('modalBackdrop').style.display = 'block';
+    }
+    function hideBackdrop() {
+        document.getElementById('modalBackdrop').style.display = 'none';
+    }
+
+    function openAddModal() {
+        document.getElementById('addOrderForm').reset();
+        document.getElementById('addOrderModal').style.display = 'flex';
+        showBackdrop();
+    }
+    function closeAddModal() {
+        document.getElementById('addOrderModal').style.display = 'none';
+        hideBackdrop();
+    }
+
+    function openEditModal() {
+        document.getElementById('editOrderModal').style.display = 'flex';
+        showBackdrop();
+    }
+    function closeEditModal() {
+        document.getElementById('editOrderModal').style.display = 'none';
+        hideBackdrop();
+    }
+
+    // ===== LOAD ORDERS =====
+    async function loadOrders() {
+        try {
+            const res = await fetch('/api/orders');
+            orders = await res.json();
+            renderOrdersTable();
+        } catch (err) {
+            console.error(err);
+            const tbody = document.getElementById('ordersBody');
+            tbody.innerHTML = `
+                <tr>
+                    <td colspan="6" class="text-center text-danger">
+                        Error loading orders
+                    </td>
+                </tr>
+            `;
+        }
+    }
+
+    function renderOrdersTable() {
+        const tbody = document.getElementById('ordersBody');
+
+        if (!orders || orders.length === 0) {
+            tbody.innerHTML = `
+                <tr>
+                    <td colspan="6" class="text-center text-muted">
+                        No orders found
+                    </td>
+                </tr>
+            `;
+            return;
+        }
+
+        tbody.innerHTML = orders.map(o => `
+            <tr>
+                <td>#${o.OrderID}</td>
+                <td>${o.CustomerName}</td>
+                <td>${o.OrderDate}</td>
+                <td>₱${parseFloat(o.TotalAmount).toLocaleString('en-PH', {minimumFractionDigits: 2})}</td>
+                <td>${o.Status}</td>
+                <td>
+                    <button class="btn btn-sm btn-warning me-1" onclick="startEditOrder(${o.OrderID})">
+                        Edit
+                    </button>
+                    <button class="btn btn-sm btn-danger" onclick="deleteOrder(${o.OrderID})">
+                        Delete
+                    </button>
+                </td>
+            </tr>
+        `).join('');
+    }
+
+    // ===== ADD ORDER =====
+    async function submitAddOrder(event) {
+        event.preventDefault();
+
+        const data = {
+            customer: document.getElementById('addCustomer').value,
+            date: document.getElementById('addDate').value,
+            amount: parseFloat(document.getElementById('addAmount').value),
+            status: document.getElementById('addStatus').value
+        };
+
+        try {
+            const res = await fetch('/api/orders', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify(data)
+            });
+            const result = await res.json();
+            if (result.success) {
+                closeAddModal();
+                await loadOrders();
+                alert('Order added successfully');
+            } else {
+                alert('Failed to add order');
+            }
+        } catch (err) {
+            console.error(err);
+            alert('Error adding order');
+        }
+    }
+
+    // ===== EDIT ORDER =====
+    function startEditOrder(id) {
+        const o = orders.find(order => order.OrderID === id);
+        if (!o) return;
+
+        document.getElementById('editId').value = o.OrderID;
+        document.getElementById('editCustomer').value = o.CustomerName;
+        document.getElementById('editDate').value = o.OrderDate;
+        document.getElementById('editAmount').value = o.TotalAmount;
+        document.getElementById('editStatus').value = o.Status;
+
+        openEditModal();
+    }
+
+    async function submitEditOrder(event) {
+        event.preventDefault();
+
+        const id = parseInt(document.getElementById('editId').value);
+        const data = {
+            customer: document.getElementById('editCustomer').value,
+            date: document.getElementById('editDate').value,
+            amount: parseFloat(document.getElementById('editAmount').value),
+            status: document.getElementById('editStatus').value
+        };
+
+        try {
+            const res = await fetch(`/api/orders/${id}`, {
+                method: 'PUT',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify(data)
+            });
+            const result = await res.json();
+            if (result.success) {
+                closeEditModal();
+                await loadOrders();
+                alert('Order updated successfully');
+            } else {
+                alert('Failed to update order');
+            }
+        } catch (err) {
+            console.error(err);
+            alert('Error updating order');
+        }
+    }
+
+    // ===== DELETE ORDER =====
+    async function deleteOrder(id) {
+        if (!confirm('Are you sure you want to delete this order?')) return;
+
+        try {
+            const res = await fetch(`/api/orders/${id}`, {
+                method: 'DELETE'
+            });
+            const result = await res.json();
+            if (result.success) {
+                await loadOrders();
+                alert('Order deleted successfully');
+            } else {
+                alert('Failed to delete order');
+            }
+        } catch (err) {
+            console.error(err);
+            alert('Error deleting order');
+        }
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+        loadOrders();
+    });
+</script>
+{% endblock %}

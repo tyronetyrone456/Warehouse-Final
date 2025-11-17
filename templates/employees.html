@@ -1,0 +1,215 @@
+{% extends "base.html" %}
+{% block title %}Employees - Warehouse Management{% endblock %}
+{% block nav_employees %}active{% endblock %}
+
+{% block content %}
+<div class="card">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <h2 class="card-title mb-0">Employees</h2>
+        <button class="btn btn-primary" onclick="openAddModal()">+ Add Employee</button>
+    </div>
+
+    <div class="table-container mt-3">
+        <table class="table table-striped table-hover">
+            <thead class="table-light">
+                <tr>
+                    <th>ID</th>
+                    <th>Full Name</th>
+                    <th>Role</th>
+                    <th>Contact Number</th>
+                    <th>Date Hired</th>
+                    <th style="width:140px;">Actions</th>
+                </tr>
+            </thead>
+            <tbody id="employeesBody">
+                <tr>
+                    <td colspan="6" class="text-center p-3 text-muted">Loading employees...</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div id="modalBackdrop" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.5); z-index:1040;"></div>
+
+<!-- ADD EMPLOYEE MODAL -->
+<div id="addEmployeeModal" style="display:none; position:fixed; inset:0; z-index:1050; align-items:center; justify-content:center;">
+    <div class="bg-white rounded shadow p-4" style="width:100%; max-width:500px;">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <h4 class="mb-0">Add Employee</h4>
+            <button class="btn-close" onclick="closeAddModal()"></button>
+        </div>
+        <form id="addEmployeeForm" onsubmit="submitAddEmployee(event)">
+            <div class="mb-2">
+                <label class="form-label">Full Name</label>
+                <input type="text" class="form-control" id="addEmployeeName" required>
+            </div>
+            <div class="mb-2">
+                <label class="form-label">Role</label>
+                <input type="text" class="form-control" id="addEmployeeRole" required>
+            </div>
+            <div class="mb-2">
+                <label class="form-label">Contact Number</label>
+                <input type="text" class="form-control" id="addEmployeeContact" required>
+            </div>
+            <div class="mb-2">
+                <label class="form-label">Date Hired</label>
+                <input type="date" class="form-control" id="addEmployeeDateHired" required>
+            </div>
+            <div class="d-flex justify-content-end gap-2 mt-3">
+                <button type="button" class="btn btn-secondary" onclick="closeAddModal()">Cancel</button>
+                <button type="submit" class="btn btn-success">Save</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- EDIT EMPLOYEE MODAL -->
+<div id="editEmployeeModal" style="display:none; position:fixed; inset:0; z-index:1050; align-items:center; justify-content:center;">
+    <div class="bg-white rounded shadow p-4" style="width:100%; max-width:500px;">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <h4 class="mb-0">Edit Employee</h4>
+            <button class="btn-close" onclick="closeEditModal()"></button>
+        </div>
+        <form id="editEmployeeForm" onsubmit="submitEditEmployee(event)">
+            <input type="hidden" id="editId">
+            <div class="mb-2">
+                <label class="form-label">Full Name</label>
+                <input type="text" class="form-control" id="editEmployeeName" required>
+            </div>
+            <div class="mb-2">
+                <label class="form-label">Role</label>
+                <input type="text" class="form-control" id="editEmployeeRole" required>
+            </div>
+            <div class="mb-2">
+                <label class="form-label">Contact Number</label>
+                <input type="text" class="form-control" id="editEmployeeContact" required>
+            </div>
+            <div class="mb-2">
+                <label class="form-label">Date Hired</label>
+                <input type="date" class="form-control" id="editEmployeeDateHired" required>
+            </div>
+            <div class="d-flex justify-content-end gap-2 mt-3">
+                <button type="button" class="btn btn-secondary" onclick="closeEditModal()">Cancel</button>
+                <button type="submit" class="btn btn-primary">Update</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+    let employees = [];
+
+    function showBackdrop() { document.getElementById('modalBackdrop').style.display='block'; }
+    function hideBackdrop() { document.getElementById('modalBackdrop').style.display='none'; }
+
+    function openAddModal() { 
+        document.getElementById('addEmployeeForm').reset();
+        document.getElementById('addEmployeeModal').style.display='flex';
+        showBackdrop();
+    }
+    function closeAddModal() { document.getElementById('addEmployeeModal').style.display='none'; hideBackdrop(); }
+
+    function openEditModal() { document.getElementById('editEmployeeModal').style.display='flex'; showBackdrop(); }
+    function closeEditModal() { document.getElementById('editEmployeeModal').style.display='none'; hideBackdrop(); }
+
+    async function loadEmployees(){
+        try {
+            const res = await fetch('/api/employees');
+            employees = await res.json();
+            renderTable();
+        } catch(err){
+            console.error(err);
+            document.getElementById('employeesBody').innerHTML = `<tr><td colspan="6" class="text-center text-danger">Error loading employees</td></tr>`;
+        }
+    }
+
+    function renderTable(){
+        const tbody = document.getElementById('employeesBody');
+        if(!employees || employees.length===0){
+            tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted">No employees found</td></tr>';
+            return;
+        }
+        tbody.innerHTML = employees.map(e => `
+            <tr>
+                <td>#${e.EmployeeID}</td>
+                <td>${e.FullName}</td>
+                <td>${e.Role}</td>
+                <td>${e.ContactNumber}</td>
+                <td>${e.DateHired}</td>
+                <td>
+                    <button class="btn btn-sm btn-warning me-1" onclick="startEditEmployee(${e.EmployeeID})">Edit</button>
+                    <button class="btn btn-sm btn-danger" onclick="deleteEmployee(${e.EmployeeID})">Delete</button>
+                </td>
+            </tr>
+        `).join('');
+    }
+
+    async function submitAddEmployee(e){
+        e.preventDefault();
+        const data = {
+            name: document.getElementById('addEmployeeName').value,
+            role: document.getElementById('addEmployeeRole').value,
+            contact: document.getElementById('addEmployeeContact').value,
+            date_hired: document.getElementById('addEmployeeDateHired').value
+        };
+        try{
+            const res = await fetch('/api/employees', {
+                method:'POST',
+                headers:{'Content-Type':'application/json'},
+                body:JSON.stringify(data)
+            });
+            const result = await res.json();
+            if(result.success){ closeAddModal(); await loadEmployees(); alert('Employee added!'); }
+            else alert('Failed to add employee');
+        }catch(err){ console.error(err); alert('Error adding employee'); }
+    }
+
+    function startEditEmployee(id){
+        const e = employees.find(e => e.EmployeeID===id);
+        if(!e) return;
+        document.getElementById('editId').value = e.EmployeeID;
+        document.getElementById('editEmployeeName').value = e.FullName;
+        document.getElementById('editEmployeeRole').value = e.Role;
+        document.getElementById('editEmployeeContact').value = e.ContactNumber;
+        document.getElementById('editEmployeeDateHired').value = e.DateHired;
+        openEditModal();
+    }
+
+    async function submitEditEmployee(e){
+        e.preventDefault();
+        const id = parseInt(document.getElementById('editId').value);
+        const data = {
+            name: document.getElementById('editEmployeeName').value,
+            role: document.getElementById('editEmployeeRole').value,
+            contact: document.getElementById('editEmployeeContact').value,
+            date_hired: document.getElementById('editEmployeeDateHired').value
+        };
+        try{
+            const res = await fetch(`/api/employees/${id}`, {
+                method:'PUT',
+                headers:{'Content-Type':'application/json'},
+                body:JSON.stringify(data)
+            });
+            const result = await res.json();
+            if(result.success){ closeEditModal(); await loadEmployees(); alert('Employee updated!'); }
+            else alert('Failed to update employee');
+        }catch(err){ console.error(err); alert('Error updating employee'); }
+    }
+
+    async function deleteEmployee(id){
+        if(!confirm('Are you sure you want to delete this employee?')) return;
+        try{
+            const res = await fetch(`/api/employees/${id}`, {method:'DELETE'});
+            const result = await res.json();
+            if(result.success){ await loadEmployees(); alert('Employee deleted!'); }
+            else alert('Failed to delete employee');
+        }catch(err){ console.error(err); alert('Error deleting employee'); }
+    }
+
+    document.addEventListener('DOMContentLoaded',()=>{ loadEmployees(); });
+</script>
+{% endblock %}

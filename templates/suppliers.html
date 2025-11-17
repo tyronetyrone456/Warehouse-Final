@@ -1,0 +1,228 @@
+{% extends "base.html" %}
+{% block title %}Suppliers - Warehouse Management{% endblock %}
+{% block nav_suppliers %}active{% endblock %}
+
+{% block content %}
+<div class="card">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <h2 class="card-title mb-0">Suppliers</h2>
+        <button class="btn btn-primary" onclick="openAddModal()">+ Add Supplier</button>
+    </div>
+
+    <div class="table-container mt-3">
+        <table class="table table-striped table-hover">
+            <thead class="table-light">
+                <tr>
+                    <th>ID</th>
+                    <th>Supplier Name</th>
+                    <th>Contact Person</th>
+                    <th>Phone</th>
+                    <th>Email</th>
+                    <th>Address</th>
+                    <th style="width:140px;">Actions</th>
+                </tr>
+            </thead>
+            <tbody id="suppliersBody">
+                <tr>
+                    <td colspan="7" class="text-center p-3 text-muted">Loading suppliers...</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div id="modalBackdrop" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.5); z-index:1040;"></div>
+
+<!-- ADD SUPPLIER MODAL -->
+<div id="addSupplierModal" style="display:none; position:fixed; inset:0; z-index:1050; align-items:center; justify-content:center;">
+    <div class="bg-white rounded shadow p-4" style="width:100%; max-width:500px;">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <h4 class="mb-0">Add Supplier</h4>
+            <button class="btn-close" onclick="closeAddModal()"></button>
+        </div>
+        <form id="addSupplierForm" onsubmit="submitAddSupplier(event)">
+            <div class="mb-2">
+                <label class="form-label">Supplier Name</label>
+                <input type="text" class="form-control" id="addSupplierName" required>
+            </div>
+            <div class="mb-2">
+                <label class="form-label">Contact Person</label>
+                <input type="text" class="form-control" id="addSupplierContactPerson" required>
+            </div>
+            <div class="mb-2">
+                <label class="form-label">Phone</label>
+                <input type="text" class="form-control" id="addSupplierPhone" required>
+            </div>
+            <div class="mb-2">
+                <label class="form-label">Email</label>
+                <input type="email" class="form-control" id="addSupplierEmail" required>
+            </div>
+            <div class="mb-2">
+                <label class="form-label">Address</label>
+                <input type="text" class="form-control" id="addSupplierAddress" required>
+            </div>
+            <div class="d-flex justify-content-end gap-2 mt-3">
+                <button type="button" class="btn btn-secondary" onclick="closeAddModal()">Cancel</button>
+                <button type="submit" class="btn btn-success">Save</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- EDIT SUPPLIER MODAL -->
+<div id="editSupplierModal" style="display:none; position:fixed; inset:0; z-index:1050; align-items:center; justify-content:center;">
+    <div class="bg-white rounded shadow p-4" style="width:100%; max-width:500px;">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <h4 class="mb-0">Edit Supplier</h4>
+            <button class="btn-close" onclick="closeEditModal()"></button>
+        </div>
+        <form id="editSupplierForm" onsubmit="submitEditSupplier(event)">
+            <input type="hidden" id="editId">
+            <div class="mb-2">
+                <label class="form-label">Supplier Name</label>
+                <input type="text" class="form-control" id="editSupplierName" required>
+            </div>
+            <div class="mb-2">
+                <label class="form-label">Contact Person</label>
+                <input type="text" class="form-control" id="editSupplierContactPerson" required>
+            </div>
+            <div class="mb-2">
+                <label class="form-label">Phone</label>
+                <input type="text" class="form-control" id="editSupplierPhone" required>
+            </div>
+            <div class="mb-2">
+                <label class="form-label">Email</label>
+                <input type="email" class="form-control" id="editSupplierEmail" required>
+            </div>
+            <div class="mb-2">
+                <label class="form-label">Address</label>
+                <input type="text" class="form-control" id="editSupplierAddress" required>
+            </div>
+            <div class="d-flex justify-content-end gap-2 mt-3">
+                <button type="button" class="btn btn-secondary" onclick="closeEditModal()">Cancel</button>
+                <button type="submit" class="btn btn-primary">Update</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+    let suppliers = [];
+
+    function showBackdrop() { document.getElementById('modalBackdrop').style.display='block'; }
+    function hideBackdrop() { document.getElementById('modalBackdrop').style.display='none'; }
+
+    function openAddModal() { 
+        document.getElementById('addSupplierForm').reset();
+        document.getElementById('addSupplierModal').style.display='flex';
+        showBackdrop();
+    }
+    function closeAddModal() { document.getElementById('addSupplierModal').style.display='none'; hideBackdrop(); }
+
+    function openEditModal() { document.getElementById('editSupplierModal').style.display='flex'; showBackdrop(); }
+    function closeEditModal() { document.getElementById('editSupplierModal').style.display='none'; hideBackdrop(); }
+
+    async function loadSuppliers(){
+        try {
+            const res = await fetch('/api/suppliers');
+            suppliers = await res.json();
+            renderTable();
+        } catch(err){
+            console.error(err);
+            document.getElementById('suppliersBody').innerHTML = `<tr><td colspan="7" class="text-center text-danger">Error loading suppliers</td></tr>`;
+        }
+    }
+
+    function renderTable(){
+        const tbody = document.getElementById('suppliersBody');
+        if(!suppliers || suppliers.length===0){
+            tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted">No suppliers found</td></tr>';
+            return;
+        }
+        tbody.innerHTML = suppliers.map(s => `
+            <tr>
+                <td>#${s.SupplierID}</td>
+                <td>${s.SupplierName}</td>
+                <td>${s.ContactPerson}</td>
+                <td>${s.Phone}</td>
+                <td>${s.Email}</td>
+                <td>${s.Address}</td>
+                <td>
+                    <button class="btn btn-sm btn-warning me-1" onclick="startEditSupplier(${s.SupplierID})">Edit</button>
+                    <button class="btn btn-sm btn-danger" onclick="deleteSupplier(${s.SupplierID})">Delete</button>
+                </td>
+            </tr>
+        `).join('');
+    }
+
+    async function submitAddSupplier(e){
+        e.preventDefault();
+        const data = {
+            name: document.getElementById('addSupplierName').value,
+            contact_person: document.getElementById('addSupplierContactPerson').value,
+            phone: document.getElementById('addSupplierPhone').value,
+            email: document.getElementById('addSupplierEmail').value,
+            address: document.getElementById('addSupplierAddress').value
+        };
+        try{
+            const res = await fetch('/api/suppliers', {
+                method:'POST',
+                headers:{'Content-Type':'application/json'},
+                body:JSON.stringify(data)
+            });
+            const result = await res.json();
+            if(result.success){ closeAddModal(); await loadSuppliers(); alert('Supplier added!'); }
+            else alert('Failed to add supplier');
+        }catch(err){ console.error(err); alert('Error adding supplier'); }
+    }
+
+    function startEditSupplier(id){
+        const s = suppliers.find(s => s.SupplierID===id);
+        if(!s) return;
+        document.getElementById('editId').value = s.SupplierID;
+        document.getElementById('editSupplierName').value = s.SupplierName;
+        document.getElementById('editSupplierContactPerson').value = s.ContactPerson;
+        document.getElementById('editSupplierPhone').value = s.Phone;
+        document.getElementById('editSupplierEmail').value = s.Email;
+        document.getElementById('editSupplierAddress').value = s.Address;
+        openEditModal();
+    }
+
+    async function submitEditSupplier(e){
+        e.preventDefault();
+        const id = parseInt(document.getElementById('editId').value);
+        const data = {
+            name: document.getElementById('editSupplierName').value,
+            contact_person: document.getElementById('editSupplierContactPerson').value,
+            phone: document.getElementById('editSupplierPhone').value,
+            email: document.getElementById('editSupplierEmail').value,
+            address: document.getElementById('editSupplierAddress').value
+        };
+        try{
+            const res = await fetch(`/api/suppliers/${id}`, {
+                method:'PUT',
+                headers:{'Content-Type':'application/json'},
+                body:JSON.stringify(data)
+            });
+            const result = await res.json();
+            if(result.success){ closeEditModal(); await loadSuppliers(); alert('Supplier updated!'); }
+            else alert('Failed to update supplier');
+        }catch(err){ console.error(err); alert('Error updating supplier'); }
+    }
+
+    async function deleteSupplier(id){
+        if(!confirm('Are you sure you want to delete this supplier?')) return;
+        try{
+            const res = await fetch(`/api/suppliers/${id}`, {method:'DELETE'});
+            const result = await res.json();
+            if(result.success){ await loadSuppliers(); alert('Supplier deleted!'); }
+            else alert('Failed to delete supplier');
+        }catch(err){ console.error(err); alert('Error deleting supplier'); }
+    }
+
+    document.addEventListener('DOMContentLoaded',()=>{ loadSuppliers(); });
+</script>
+{% endblock %}

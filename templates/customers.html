@@ -1,0 +1,206 @@
+{% extends "base.html" %}
+{% block title %}Customers - Warehouse Management{% endblock %}
+{% block nav_customers %}active{% endblock %}
+
+{% block content %}
+<div class="card">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <h2 class="card-title mb-0">Customers</h2>
+        <button class="btn btn-primary" onclick="openAddModal()">
+            + Add Customer
+        </button>
+    </div>
+
+    <div class="table-container mt-3">
+        <table class="table table-striped table-hover">
+            <thead class="table-light">
+                <tr>
+                    <th>ID</th>
+                    <th>Customer Name</th>
+                    <th>Contact Number</th>
+                    <th>Address</th>
+                    <th style="width: 140px;">Actions</th>
+                </tr>
+            </thead>
+            <tbody id="customersBody">
+                <tr>
+                    <td colspan="5" class="text-center p-3 text-muted">
+                        Loading customers...
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div id="modalBackdrop" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.5); z-index:1040;"></div>
+
+<!-- ADD CUSTOMER MODAL -->
+<div id="addCustomerModal" style="display:none; position:fixed; inset:0; z-index:1050; align-items:center; justify-content:center;">
+    <div class="bg-white rounded shadow p-4" style="width:100%; max-width:500px;">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <h4 class="mb-0">Add Customer</h4>
+            <button class="btn-close" onclick="closeAddModal()"></button>
+        </div>
+        <form id="addCustomerForm" onsubmit="submitAddCustomer(event)">
+            <div class="mb-2">
+                <label class="form-label">Customer Name</label>
+                <input type="text" class="form-control" id="addCustomerName" required>
+            </div>
+            <div class="mb-2">
+                <label class="form-label">Contact Number</label>
+                <input type="text" class="form-control" id="addCustomerContact" required>
+            </div>
+            <div class="mb-2">
+                <label class="form-label">Address</label>
+                <input type="text" class="form-control" id="addCustomerAddress" required>
+            </div>
+            <div class="d-flex justify-content-end gap-2 mt-3">
+                <button type="button" class="btn btn-secondary" onclick="closeAddModal()">Cancel</button>
+                <button type="submit" class="btn btn-success">Save</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- EDIT CUSTOMER MODAL -->
+<div id="editCustomerModal" style="display:none; position:fixed; inset:0; z-index:1050; align-items:center; justify-content:center;">
+    <div class="bg-white rounded shadow p-4" style="width:100%; max-width:500px;">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <h4 class="mb-0">Edit Customer</h4>
+            <button class="btn-close" onclick="closeEditModal()"></button>
+        </div>
+        <form id="editCustomerForm" onsubmit="submitEditCustomer(event)">
+            <input type="hidden" id="editId">
+            <div class="mb-2">
+                <label class="form-label">Customer Name</label>
+                <input type="text" class="form-control" id="editCustomerName" required>
+            </div>
+            <div class="mb-2">
+                <label class="form-label">Contact Number</label>
+                <input type="text" class="form-control" id="editCustomerContact" required>
+            </div>
+            <div class="mb-2">
+                <label class="form-label">Address</label>
+                <input type="text" class="form-control" id="editCustomerAddress" required>
+            </div>
+            <div class="d-flex justify-content-end gap-2 mt-3">
+                <button type="button" class="btn btn-secondary" onclick="closeEditModal()">Cancel</button>
+                <button type="submit" class="btn btn-primary">Update</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+    let customers = [];
+
+    function showBackdrop() { document.getElementById('modalBackdrop').style.display='block'; }
+    function hideBackdrop() { document.getElementById('modalBackdrop').style.display='none'; }
+
+    function openAddModal() { 
+        document.getElementById('addCustomerForm').reset();
+        document.getElementById('addCustomerModal').style.display='flex';
+        showBackdrop();
+    }
+    function closeAddModal() { document.getElementById('addCustomerModal').style.display='none'; hideBackdrop(); }
+
+    function openEditModal() { document.getElementById('editCustomerModal').style.display='flex'; showBackdrop(); }
+    function closeEditModal() { document.getElementById('editCustomerModal').style.display='none'; hideBackdrop(); }
+
+    async function loadCustomers(){
+        try {
+            const res = await fetch('/api/customers');
+            customers = await res.json();
+            renderTable();
+        } catch(err){
+            console.error(err);
+            document.getElementById('customersBody').innerHTML = `<tr><td colspan="5" class="text-center text-danger">Error loading customers</td></tr>`;
+        }
+    }
+
+    function renderTable(){
+        const tbody = document.getElementById('customersBody');
+        if(!customers || customers.length===0){
+            tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted">No customers found</td></tr>';
+            return;
+        }
+        tbody.innerHTML = customers.map(c => `
+            <tr>
+                <td>#${c.CustomerID}</td>
+                <td>${c.CustomerName}</td>
+                <td>${c.ContactNumber}</td>
+                <td>${c.Address}</td>
+                <td>
+                    <button class="btn btn-sm btn-warning me-1" onclick="startEditCustomer(${c.CustomerID})">Edit</button>
+                    <button class="btn btn-sm btn-danger" onclick="deleteCustomer(${c.CustomerID})">Delete</button>
+                </td>
+            </tr>
+        `).join('');
+    }
+
+    async function submitAddCustomer(e){
+        e.preventDefault();
+        const data = {
+            name: document.getElementById('addCustomerName').value,
+            contact: document.getElementById('addCustomerContact').value,
+            address: document.getElementById('addCustomerAddress').value
+        };
+        try{
+            const res = await fetch('/api/customers', {
+                method:'POST',
+                headers:{'Content-Type':'application/json'},
+                body:JSON.stringify(data)
+            });
+            const result = await res.json();
+            if(result.success){ closeAddModal(); await loadCustomers(); alert('Customer added!'); }
+            else alert('Failed to add customer');
+        }catch(err){ console.error(err); alert('Error adding customer'); }
+    }
+
+    function startEditCustomer(id){
+        const c = customers.find(c => c.CustomerID===id);
+        if(!c) return;
+        document.getElementById('editId').value = c.CustomerID;
+        document.getElementById('editCustomerName').value = c.CustomerName;
+        document.getElementById('editCustomerContact').value = c.ContactNumber;
+        document.getElementById('editCustomerAddress').value = c.Address;
+        openEditModal();
+    }
+
+    async function submitEditCustomer(e){
+        e.preventDefault();
+        const id = parseInt(document.getElementById('editId').value);
+        const data = {
+            name: document.getElementById('editCustomerName').value,
+            contact: document.getElementById('editCustomerContact').value,
+            address: document.getElementById('editCustomerAddress').value
+        };
+        try{
+            const res = await fetch(`/api/customers/${id}`, {
+                method:'PUT',
+                headers:{'Content-Type':'application/json'},
+                body:JSON.stringify(data)
+            });
+            const result = await res.json();
+            if(result.success){ closeEditModal(); await loadCustomers(); alert('Customer updated!'); }
+            else alert('Failed to update customer');
+        }catch(err){ console.error(err); alert('Error updating customer'); }
+    }
+
+    async function deleteCustomer(id){
+        if(!confirm('Are you sure you want to delete this customer?')) return;
+        try{
+            const res = await fetch(`/api/customers/${id}`, {method:'DELETE'});
+            const result = await res.json();
+            if(result.success){ await loadCustomers(); alert('Customer deleted!'); }
+            else alert('Failed to delete customer');
+        }catch(err){ console.error(err); alert('Error deleting customer'); }
+    }
+
+    document.addEventListener('DOMContentLoaded',()=>{ loadCustomers(); });
+</script>
+{% endblock %}
